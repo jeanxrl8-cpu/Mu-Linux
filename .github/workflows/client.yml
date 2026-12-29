@@ -297,6 +297,12 @@ jobs:
           done
           [ "$found" = 0 ]
 
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mingw-windows-x64-Release
+          path: client/build/mingw-x64-release/bin/main.exe
+          if-no-files-found: error
+
   # Windows x64 con MinGW-w64 y WebGPU: Dawn por vcpkg sólo con el backend
   # Vulkan (triplet cmake/triplets/x64-mingw-mu). Corre en Debian 13 porque
   # Dawn necesita MinGW-w64 12 o más nuevo (onecore_apiset), y Ubuntu 24.04
