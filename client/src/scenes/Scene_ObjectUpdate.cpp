@@ -593,7 +593,7 @@ void __stdcall MoveBugs(void) {
             // em vez de congelar (BMD__PlayAnimation nao avanca fora da tabela).
             const short numActions = *(const short*)(animModel + 0x26);
             if (numActions > 0 && animAction >= numActions) {
-                const CustomMountCfg* cfg = CustomMountForOwner(owner, v4);
+                const CustomMountCfg* cfg = CustomMountForOwner((const void*)owner, v4);
                 animAction = (cfg && cfg->move < numActions) ? cfg->move : 0;
             }
         }
@@ -607,7 +607,7 @@ void __stdcall MoveBugs(void) {
                 const float dx = ox - prevPos[slot][0];
                 const float dy = oy - prevPos[slot][1];
                 const float dist = sqrtf(dx * dx + dy * dy);
-                const CustomMountCfg* cfg = CustomMountForOwner(owner, v4);
+                const CustomMountCfg* cfg = CustomMountForOwner((const void*)owner, v4);
                 if (cfg && dist < 100.0f) {  // ignora teleport
                     // Proporcional de verdade: 1 ciclo de galope a cada
                     // cfg->stride unidades. Sem piso minimo: piso por frame
