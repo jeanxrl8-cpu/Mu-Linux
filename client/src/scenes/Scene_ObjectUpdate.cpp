@@ -367,8 +367,11 @@ static const CustomMountCfg* CustomMountForOwner(const void* owner, int behavior
     if (owner) {
         const int own = gContentCatalog.EntityHelperModel(owner);
         const int item = (own >= 0) ? gContentCatalog.GetModelItemType(own) : -1;
-        if (item >= 0 && GetItemSection(item) == 13) {
-            const int sub = GetItemSub(item);
+        // Decode ItemDefines: vanilla secao*32+sub; agregado 512+secao*480+(sub-32)
+        int section = -1, sub = -1;
+        if (item >= 0 && item < 512) { section = item / 32; sub = item % 32; }
+        else if (item >= 512) { const int ex = item - 512; section = ex / 480; sub = (ex % 480) + 32; }
+        if (section == 13) {
             for (const CustomMountCfg& c : kCustomMounts)
                 if (c.sub == sub) return &c;
         }
@@ -588,7 +591,7 @@ void __stdcall MoveBugs(void) {
         if ((v4 == 195 || v4 == 267) && animModel != v40) {
             // Acao fora da tabela do modelo proprio: mapear p/ andar/parada
             // em vez de congelar (BMD__PlayAnimation nao avanca fora da tabela).
-            const short numActions = AsModel(animModel)->NumActions;
+            const short numActions = *(const short*)(animModel + 0x26);
             if (numActions > 0 && animAction >= numActions) {
                 const CustomMountCfg* cfg = CustomMountForOwner(owner, v4);
                 animAction = (cfg && cfg->move < numActions) ? cfg->move : 0;
@@ -614,8 +617,10 @@ void __stdcall MoveBugs(void) {
                     const bool isIdle = (animAction == cfg->idle || animAction == cfg->idleFly);
                     if (isMove) {
                         short frames = 7;
-                        if (AsModel(animModel)->Actions && animAction < AsModel(animModel)->NumActions)
-                            frames = reinterpret_cast<ModelAnimationAction*>(AsModel(animModel)->Actions)[animAction].FrameCount;
+                        const short na = *(const short*)(animModel + 0x26);
+                        const char* acts = *(char* const*)(animModel + 0x30 + (sizeof(void*) - 4) * 2);
+                        if (acts && animAction < na)
+                            frames = *(const short*)(acts + animAction * 16 + 8);
                         if (frames < 2) frames = 7;
                         float vel = dist * (float)frames / cfg->stride;
                         if (vel > 0.60f) vel = 0.60f;
