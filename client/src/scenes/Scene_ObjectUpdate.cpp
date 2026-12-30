@@ -341,17 +341,40 @@ static const float kMountPetScale = 0.45f;
 // (EntityHelperModel) + RiderStyle do comportamento vanilla (195
 // Uniria/DarkHorse/Fenrir, 267 Dinorant/IceDragon) + Idle/Walk/Run separados
 // + velocidade de animacao proporcional ao deslocamento real (sem deslizar).
+// CORRECAO 97D (nao aplicada): a tabela e POR ITEM, nao por behavior.
+// DarkHorse/Fenrir S6 usam ordem de monstro/skill (0 idle, 1 andar/galope,
+// 2 ataque de cabeca); forcar a acao 2 do Uniria neles = atacar andando.
+// Rider01/Rider02 (Uniria/Dinorant/Ice) usam 0/1 idle, 2/3 andar, 4/5 ataque,
+// 6/7 cast (terra/voo). Walk e Run sao o mesmo ciclo: quem separa e a
+// velocidade proporcional a distancia (stride = unidades por ciclo).
 struct CustomMountCfg {
-    int behavior; BYTE idleAction; BYTE walkAction; BYTE runAction;
-    float animPerUnit; float minVelocity; float maxVelocity;
+    int sub;            // sub-indice grupo 13; -1 = vanilla pelo behavior
+    int behavior;       // bug 195/267
+    BYTE idle, idleFly, move, moveFly, attack, attackFly, cast, castFly;
+    float scale;        // escala de render (kMountScale vanilla = 0.9)
+    float offsetZ;      // MountOffset vertical da montaria (rider e fixo)
+    float stride;       // unidades de mundo por ciclo completo de galope
 };
 static const CustomMountCfg kCustomMounts[] = {
-    { 195, 0, 2, 2, 0.050f, 0.18f, 0.55f },
-    { 267, 0, 2, 2, 0.045f, 0.18f, 0.50f },
+    // sub  beh  idle idleFly move moveFly atk atkFly cast castFly scale  offZ  stride
+    { 401, 195, 0,   0,      1,   1,      2,  2,     2,   2,      0.90f, 0.0f, 140.0f }, // Dark Horse S6
+    { 403, 195, 0,   0,      1,   1,      2,  2,     2,   2,      0.90f, 0.0f, 150.0f }, // Fenrir S6
+    { 402, 267, 0,   1,      2,   3,      4,  5,     6,   7,      0.90f, -15.0f, 170.0f }, // Ice Dragon Blue (BMD 1.35x; NAO somar escala)
+    {  -1, 195, 0,   0,      2,   2,      3,  3,     6,   6,      0.90f, 0.0f, 140.0f }, // Uniria vanilla
+    {  -1, 267, 0,   1,      2,   3,      4,  5,     6,   7,      0.90f, 0.0f, 170.0f }, // Dinorant vanilla
 };
-static const CustomMountCfg* CustomMountFor(int behavior) {
+static const CustomMountCfg* CustomMountForOwner(const void* owner, int behavior) {
+    if (owner) {
+        const int own = gContentCatalog.EntityHelperModel(owner);
+        const int item = (own >= 0) ? gContentCatalog.GetModelItemType(own) : -1;
+        if (item >= 0 && GetItemSection(item) == 13) {
+            const int sub = GetItemSub(item);
+            for (const CustomMountCfg& c : kCustomMounts)
+                if (c.sub == sub) return &c;
+        }
+    }
     for (const CustomMountCfg& c : kCustomMounts)
-        if (c.behavior == behavior) return &c;
+        if (c.sub < 0 && c.behavior == behavior) return &c;
     return nullptr;
 }
 
@@ -390,8 +413,11 @@ static void MountAsPet_Move(char* e, const BYTE* owner, int type)
     // Las mismas acciones que montada: 0 quieta, 2 caminando; el Dinorant en
     // Tarkan/Icarus usa las de vuelo (+1).
     const int map = gMapManager.GetCurrentMap();
-    const int fly = (type == 267 && (map == 8 || map == 10)) ? 1 : 0;
-    SetAction(AsObject(e), (moving ? 2 : 0) + fly);
+    const bool fly = (type == 267 && (map == 8 || map == 10));
+    const CustomMountCfg* cfg = CustomMountForOwner(owner, type);
+    SetAction(AsObject(e), cfg ? (moving ? (fly ? cfg->moveFly : cfg->move)
+                                         : (fly ? cfg->idleFly : cfg->idle))
+                               : (moving ? 2 : 0) + (fly ? 1 : 0));
     *(float*)(e + 0x0C) = kMountPetScale;
     AsObject(e)->Alpha = 1.0f;
     AsObject(e)->Velocity = 0.34f;
@@ -452,7 +478,8 @@ void __stdcall MoveBugs(void) {
         }
         else if (v4 == 267 || v4 == 195) {
             // ── LABEL_16 — montura (195=Uniria / 267=Dinorant) ──────────────
-            *(float*)(e + 0x0C) = kMountScale;   // vuelve del modo pet (MountAsPet)
+            const CustomMountCfg* mountCfg = CustomMountForOwner((const void*)v2, v4);
+            *(float*)(e + 0x0C) = mountCfg ? mountCfg->scale : kMountScale;
             int idx = (unsigned char)(int)(*(float*)(v2 + 16) * 0.0099999998f)
                     + (((unsigned char)(int)(*(float*)(v2 + 20) * 0.0099999998f)) << 8);
             if ((TerrainWall[idx] & 1) == 1) {
@@ -477,13 +504,16 @@ void __stdcall MoveBugs(void) {
                     if (v12 == 8 || v12 == 10)   AsObject(e)->Position[2] = v37 - 10.0f;
                     else if (v12 != -1)          AsObject(e)->Position[2] = v37 - 30.0f;
                 }
+                if (mountCfg) AsObject(e)->Position[2] += mountCfg->offsetZ;
                 *(DWORD *)&AsObject(e)->Angle[0] = *(DWORD*)(v8 + 28);   // angleX
                 *(DWORD *)&AsObject(e)->Angle[1] = *(DWORD*)(v8 + 32);   // angleY
                 *(DWORD *)&AsObject(e)->Angle[2] = *(DWORD*)(v8 + 36);   // angleZ
                 BYTE v14 = AsObject(v8)->CurrentAction;              // owner CurrentAction
+                const bool fly = (v11 == 267 && (v12 == 8 || v12 == 10));
                 if ((v14 >= 13 && v14 <= 33) || v14 == 76 || v14 == 77) {
-                    if (v11 == 267 && (v12 == 8 || v12 == 10)) SetAction(AsObject(e), 3);
-                    else                                       SetAction(AsObject(e), 2);
+                    if (mountCfg) SetAction(AsObject(e), fly ? mountCfg->moveFly : mountCfg->move);
+                    else if (fly) SetAction(AsObject(e), 3);
+                    else          SetAction(AsObject(e), 2);
                     if ((rand() & 1) == 0 && gMapManager.GetCurrentMap() != MAP_ICARUS) {
                         float Light[3] = { 1.0f, 1.0f, 1.0f };
                         float Position[3];
@@ -496,13 +526,19 @@ void __stdcall MoveBugs(void) {
                     AsObject(e)->Velocity = 0.34f;        // animSpeed = 0.34f
                     *(BYTE*)e = *(BYTE*)owner;               // Live = owner.Live
                 } else if (v14 == 64 || v14 == 65) {
-                    if (v12 == 8 || v12 == 10) SetAction(AsObject(e), 7);
+                    if (mountCfg) SetAction(AsObject(e), fly ? mountCfg->castFly : mountCfg->cast);
+                    else if (v12 == 8 || v12 == 10) SetAction(AsObject(e), 7);
                     else                       SetAction(AsObject(e), 6);
                     AsObject(e)->Velocity = 0.34f;
                     *(BYTE*)e = *(BYTE*)owner;
                 } else if (v14 < 0x22 || v14 > 0x37) {
-                    if (v11 == 267 && (v12 == 8 || v12 == 10)) SetAction(AsObject(e), 1);
-                    else                                       SetAction(AsObject(e), 0);
+                    if (mountCfg) SetAction(AsObject(e), fly ? mountCfg->idleFly : mountCfg->idle);
+                    else if (fly) SetAction(AsObject(e), 1);
+                    else          SetAction(AsObject(e), 0);
+                    AsObject(e)->Velocity = 0.34f;
+                    *(BYTE*)e = *(BYTE*)owner;
+                } else if (mountCfg) {
+                    SetAction(AsObject(e), fly ? mountCfg->attackFly : mountCfg->attack);
                     AsObject(e)->Velocity = 0.34f;
                     *(BYTE*)e = *(BYTE*)owner;
                 } else if (v11 == 267) {
@@ -552,9 +588,11 @@ void __stdcall MoveBugs(void) {
         if ((v4 == 195 || v4 == 267) && animModel != v40) {
             // Acao fora da tabela do modelo proprio: mapear p/ andar/parada
             // em vez de congelar (BMD__PlayAnimation nao avanca fora da tabela).
-            const short numActions = *(const short*)(animModel + 0x26);   // BMD.NumActions
-            if (numActions > 0 && animAction >= numActions)
-                animAction = (animAction == 2 || animAction == 3) && numActions > 2 ? 2 : 0;
+            const short numActions = AsModel(animModel)->NumActions;
+            if (numActions > 0 && animAction >= numActions) {
+                const CustomMountCfg* cfg = CustomMountForOwner(owner, v4);
+                animAction = (cfg && cfg->move < numActions) ? cfg->move : 0;
+            }
         }
         if ((v4 == 195 || v4 == 267) && owner) {
             // Anim speed proporcional: mede deslocamento do dono neste frame.
@@ -566,13 +604,28 @@ void __stdcall MoveBugs(void) {
                 const float dx = ox - prevPos[slot][0];
                 const float dy = oy - prevPos[slot][1];
                 const float dist = sqrtf(dx * dx + dy * dy);
-                const CustomMountCfg* cfg = CustomMountFor(v4);
+                const CustomMountCfg* cfg = CustomMountForOwner(owner, v4);
                 if (cfg && dist < 100.0f) {  // ignora teleport
-                    float vel = dist * cfg->animPerUnit;
-                    if (vel < cfg->minVelocity) vel = cfg->minVelocity;
-                    if (vel > cfg->maxVelocity) vel = cfg->maxVelocity;
-                    AsObject(e)->Velocity = (animAction == cfg->idleAction || animAction == cfg->idleAction + 1)
-                        ? 0.25f : vel;
+                    // Proporcional de verdade: 1 ciclo de galope a cada
+                    // cfg->stride unidades. Sem piso minimo: piso por frame
+                    // torna a animacao dependente do FPS (a 100+ FPS o
+                    // ciclo de ataque/cabeca girava ~3x/s).
+                    const bool isMove = (animAction == cfg->move || animAction == cfg->moveFly);
+                    const bool isIdle = (animAction == cfg->idle || animAction == cfg->idleFly);
+                    if (isMove) {
+                        short frames = 7;
+                        if (AsModel(animModel)->Actions && animAction < AsModel(animModel)->NumActions)
+                            frames = reinterpret_cast<ModelAnimationAction*>(AsModel(animModel)->Actions)[animAction].FrameCount;
+                        if (frames < 2) frames = 7;
+                        float vel = dist * (float)frames / cfg->stride;
+                        if (vel > 0.60f) vel = 0.60f;
+                        const float prev = AsObject(e)->Velocity;
+                        AsObject(e)->Velocity = prev + (vel - prev) * 0.35f;  // suaviza
+                    } else if (isIdle) {
+                        AsObject(e)->Velocity = 0.22f;
+                    } else {
+                        AsObject(e)->Velocity = 0.34f;  // ataque/cast: fixo
+                    }
                 }
             }
             prevPos[slot][0] = ox; prevPos[slot][1] = oy; prevInit[slot] = true;
