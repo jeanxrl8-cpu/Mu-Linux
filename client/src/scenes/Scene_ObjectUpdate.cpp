@@ -337,6 +337,23 @@ static void CustomPet_Move(char* e, const BYTE* owner, const Proto::CATALOG_PET&
 // su tamaño y a ir debajo.
 static const float kMountScale = 0.9f;        // CreateBug: "fff?" para 195 y 267
 static const float kMountPetScale = 0.45f;
+// Mu Bronx - padrao Louis/Axiom (CustomPets): montaria custom = mesh proprio
+// (EntityHelperModel) + RiderStyle do comportamento vanilla (195
+// Uniria/DarkHorse/Fenrir, 267 Dinorant/IceDragon) + Idle/Walk/Run separados
+// + velocidade de animacao proporcional ao deslocamento real (sem deslizar).
+struct CustomMountCfg {
+    int behavior; BYTE idleAction; BYTE walkAction; BYTE runAction;
+    float animPerUnit; float minVelocity; float maxVelocity;
+};
+static const CustomMountCfg kCustomMounts[] = {
+    { 195, 0, 2, 2, 0.050f, 0.18f, 0.55f },
+    { 267, 0, 2, 2, 0.045f, 0.18f, 0.50f },
+};
+static const CustomMountCfg* CustomMountFor(int behavior) {
+    for (const CustomMountCfg& c : kCustomMounts)
+        if (c.behavior == behavior) return &c;
+    return nullptr;
+}
 
 static bool MountAsPet_Active(intptr_t owner)
 {
@@ -524,8 +541,43 @@ void __stdcall MoveBugs(void) {
         if (groundPet) {
             const int own = gContentCatalog.EntityHelperModel((const void*)owner);
             if (own >= 0) animModel = (char*)(Models + BMD_STRIDE * own);
+        } else if ((v4 == 195 || v4 == 267) && owner) {
+            // Mu Bronx (galope): a montaria se desenha com o modelo proprio do
+            // helper (RenderBugs), entao a animacao tambem avanca nesse modelo;
+            // avancar o vanilla (195/267) truncava/congelava o ciclo (rigido).
+            const int own = gContentCatalog.EntityHelperModel((const void*)owner);
+            if (own >= 0) animModel = (char*)(Models + BMD_STRIDE * own);
         }
-        *(BYTE*)(animModel + 160 + BMD_FIELD_SHIFT) = AsObject(e)->CurrentAction;          // model.CurrentAction
+        BYTE animAction = AsObject(e)->CurrentAction;
+        if ((v4 == 195 || v4 == 267) && animModel != v40) {
+            // Acao fora da tabela do modelo proprio: mapear p/ andar/parada
+            // em vez de congelar (BMD__PlayAnimation nao avanca fora da tabela).
+            const short numActions = *(const short*)(animModel + 0x26);   // BMD.NumActions
+            if (numActions > 0 && animAction >= numActions)
+                animAction = (animAction == 2 || animAction == 3) && numActions > 2 ? 2 : 0;
+        }
+        if ((v4 == 195 || v4 == 267) && owner) {
+            // Anim speed proporcional: mede deslocamento do dono neste frame.
+            static float prevPos[10][2] = {};
+            static bool prevInit[10] = {};
+            const float ox = *(const float*)(owner + 16);
+            const float oy = *(const float*)(owner + 20);
+            if (prevInit[slot]) {
+                const float dx = ox - prevPos[slot][0];
+                const float dy = oy - prevPos[slot][1];
+                const float dist = sqrtf(dx * dx + dy * dy);
+                const CustomMountCfg* cfg = CustomMountFor(v4);
+                if (cfg && dist < 100.0f) {  // ignora teleport
+                    float vel = dist * cfg->animPerUnit;
+                    if (vel < cfg->minVelocity) vel = cfg->minVelocity;
+                    if (vel > cfg->maxVelocity) vel = cfg->maxVelocity;
+                    AsObject(e)->Velocity = (animAction == cfg->idleAction || animAction == cfg->idleAction + 1)
+                        ? 0.25f : vel;
+                }
+            }
+            prevPos[slot][0] = ox; prevPos[slot][1] = oy; prevInit[slot] = true;
+        }
+        *(BYTE*)(animModel + 160 + BMD_FIELD_SHIFT) = animAction;          // model.CurrentAction
         BMD__PlayAnimation((void*)animModel, (float*)&AsObject(e)->AnimationFrame, (float*)&AsObject(e)->PriorAnimationFrame,
                      (void*)&AsObject(e)->PriorAction, AsObject(e)->Velocity);   // sub_440AA0 (a6/a7 unused)
 
