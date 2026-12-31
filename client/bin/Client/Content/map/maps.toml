@@ -87,6 +87,7 @@ auto_attack = false
 mini_map = "full"
 
 [map.7]   # Atlans
+mount_flies = true
 swimmable = true
 weather = true
 ambient = [6]

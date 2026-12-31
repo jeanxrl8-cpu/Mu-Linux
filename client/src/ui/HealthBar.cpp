@@ -105,7 +105,7 @@ void DrawBar(int x, int y, float width, float height, BYTE percent, bool selecte
 void DrawLabel(const BYTE* entity, BYTE percent, int center, int y, DWORD background)
 {
     char text[64];
-    Platform::TextFormatSecure(text, "%.31s: %u%%", EntityView(entity).Name(), (unsigned int)percent);
+    Platform::TextFormatSecure(text, "%.31s", EntityView(entity).Name()); (void)percent; // Mu Bronx: nome do monstro sem % de HP
     const DWORD savedBack = m_dwBackColor;
     const DWORD savedText = m_dwTextColor;
     HGDIOBJ oldFont = gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
@@ -130,9 +130,11 @@ void CHealthBar::DrawViewport() const
     const BYTE* base = (const BYTE*)(uintptr_t)CharactersClient;
     for (int i = 0; i < EntityView::Capacity; ++i) {
         const BYTE* entity = base + i * EntityView::Stride;
-        const auto* bar = FindEntity(entity);
-        if (!bar) continue;
         const EntityView view(entity);
+        // Mu Bronx: nome flutuante acima de todo monstro, SEM barra de HP.
+        if (!view.IsActive() || view.Kind() != EntityView::MonsterKind || view.MonsterIndex() == EntityView::SoccerBall) continue;
+        if (AsCharacter(entity)->Dead) continue;
+        if (!view.Name() || !view.Name()[0]) continue;
         float position[3] = { view.X(), view.Y(), view.Z() + view.Height() + HealthBarLayout::WorldOffset };
         int x, y;
         Camera_ProjectWorldToScreen(position, &x, &y);
@@ -148,9 +150,8 @@ void CHealthBar::DrawViewport() const
         const int width = int(HealthBarLayout::Width * scale + 0.5f);
         const int height = int(HealthBarLayout::Height * scale + 0.5f) < 3 ? 3 : int(HealthBarLayout::Height * scale + 0.5f);
         x -= width / 2;
-        if (MouseX >= (DWORD)x && MouseX < (DWORD)(x + width) && MouseY >= (DWORD)y && MouseY < (DWORD)(y + height))
-            DrawLabel(entity, bar->rateHP, x + width / 2, y - HealthBarLayout::LabelOffset, 0x80000000u);
-        DrawBar(x, y, (float)width, (float)height, bar->rateHP, false);
+        (void)height;
+        DrawLabel(entity, 0, x + width / 2, y - HealthBarLayout::LabelOffset, 0x80000000u);
     }
 }
 
@@ -158,11 +159,6 @@ void CHealthBar::DrawViewport() const
 bool CHealthBar::DrawSelected(const BYTE* entity) const
 {
     if (SceneFlag != 5 || gUserSettings.GetDeleteHealthBar()) return false;
-    const auto* bar = FindEntity(entity);
-    if (!bar) return false;  // Sin extensión, conservar el nombre del binario.
-    DrawBar(HealthBarLayout::TargetX, HealthBarLayout::TargetY,
-        (float)HealthBarLayout::TargetWidth, (float)HealthBarLayout::TargetHeight, bar->rateHP, true);
-    DrawLabel(entity, bar->rateHP, HealthBarLayout::TargetX + HealthBarLayout::TargetWidth / 2,
-        HealthBarLayout::TargetY + 2, 0);
-    return true;
+    (void)entity;
+    return false;  // Mu Bronx: sem barra de HP do alvo; nome vai acima do monstro.
 }

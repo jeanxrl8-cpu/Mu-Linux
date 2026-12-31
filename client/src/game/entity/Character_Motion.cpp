@@ -421,7 +421,9 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
         goto label_119;
     }
 
-    // Pendant 819 alive: world 8 (Tarkan) / world 10 (Aida) wings:
+    // Jean 2026-12-31: dragao (819 Dinorant/Ice Dragon) voa SOMENTE em mapa
+    // de ceu (mount_flies: Tarkan/Atlans/Icarus); nos demais fica no chao,
+    // pose 32/33. Fenrir/Uniria/Dark Horse (818) sempre chao.
     if (!gMapManager.Current().mountFlies) {
         if ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) {
             SetAction(AsObject(param_1), 32);
@@ -491,9 +493,9 @@ void __cdecl MoveCharacterPosition(CHARACTER* character) {
         *(short*)&((CHARACTER*)(uintptr_t)(param_1))->Helper.Type == 0x333 &&
         !AsCharacter(param_1)->SafeZone) {
         if (gMapManager.Current().mountFlies)
-            terrainH += 90.0f;
+            terrainH += 90.0f; // mapa de ceu: altura de voo
         else
-            terrainH += 30.0f;
+            terrainH += 30.0f; // mapa de chao: dragao no chao
     }
     *(float*)(param_1 + 0x18) = terrainH;
     // IDA 00454BA0: el modelo 272 (Budge Dragon) aletea sobre el terreno.

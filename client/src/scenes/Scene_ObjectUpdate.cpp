@@ -357,9 +357,9 @@ struct CustomMountCfg {
 };
 static const CustomMountCfg kCustomMounts[] = {
     // sub  beh  idle idleFly move moveFly atk atkFly cast castFly scale  offZ  stride
-    { 401, 195, 0,   0,      1,   1,      2,  2,     2,   2,      0.90f, 0.0f, 140.0f }, // Dark Horse S6
-    { 403, 195, 0,   0,      1,   1,      2,  2,     2,   2,      0.90f, 0.0f, 150.0f }, // Fenrir S6
-    { 402, 267, 0,   1,      2,   3,      4,  5,     6,   7,      0.90f, -15.0f, 170.0f }, // Ice Dragon Blue (BMD 1.35x; NAO somar escala)
+    { 401, 195, 0,   0,      1,   1,      2,  2,     2,   2,      1.00f, 0.0f, 154.0f }, // Dark Horse S6 (proporcao montaria: +11% vs rider, stride proporcional)
+    { 403, 195, 0,   0,      1,   1,      2,  2,     2,   2,      1.00f, 0.0f, 165.0f }, // Fenrir S6 (proporcao montaria: +11% vs rider, stride proporcional)
+    { 402, 267, 0,   1,      2,   3,      4,  5,     6,   7,      0.80f, -5.0f, 160.0f }, // Ice Dragon Blue VOA (Jean 2026-12-30: dragao nao corre; BMD 1.35x, escala 0.80 proporcao)
     {  -1, 195, 0,   0,      2,   2,      3,  3,     6,   6,      0.90f, 0.0f, 140.0f }, // Uniria vanilla
     {  -1, 267, 0,   1,      2,   3,      4,  5,     6,   7,      0.90f, 0.0f, 170.0f }, // Dinorant vanilla
 };
@@ -405,7 +405,7 @@ static void MountAsPet_Move(char* e, const BYTE* owner, int type)
         pos[0] += dx * 0.15f;
         pos[1] += dy * 0.15f;
     }
-    pos[2] = RequestTerrainHeight(pos[0], pos[1]);
+    pos[2] = RequestTerrainHeight(pos[0], pos[1]) + ((type == 267 && gMapManager.Current().mountFlies) ? 35.0f : 0.0f); // Jean 2026-12-31: paira so mapa ceu
 
     const bool moving = dist2 > 100.0f;
     if (moving)
@@ -416,7 +416,8 @@ static void MountAsPet_Move(char* e, const BYTE* owner, int type)
     // Las mismas acciones que montada: 0 quieta, 2 caminando; el Dinorant en
     // Tarkan/Icarus usa las de vuelo (+1).
     const int map = gMapManager.GetCurrentMap();
-    const bool fly = (type == 267 && (map == 8 || map == 10));
+    const bool fly = (type == 267 && gMapManager.Current().mountFlies); // Jean 2026-12-31: voa so Tarkan/Atlans/Icarus
+    (void)map;
     const CustomMountCfg* cfg = CustomMountForOwner(owner, type);
     SetAction(AsObject(e), cfg ? (moving ? (fly ? cfg->moveFly : cfg->move)
                                          : (fly ? cfg->idleFly : cfg->idle))
@@ -503,16 +504,17 @@ void __stdcall MoveBugs(void) {
                 int   v12 = gMapManager.GetCurrentMap();
                 float v37 = *(float*)(v8 + 24);
                 AsObject(e)->Position[2] = v37;                  // posZ
-                if (v11 == 267) {
-                    if (v12 == 8 || v12 == 10)   AsObject(e)->Position[2] = v37 - 10.0f;
-                    else if (v12 != -1)          AsObject(e)->Position[2] = v37 - 30.0f;
+                if (v11 == 267 && gMapManager.Current().mountFlies) {
+                    // Jean 2026-12-31: altura de voo so em mapa de ceu;
+                    // mapa de chao = dragao no chao (sem -10).
+                    AsObject(e)->Position[2] = v37 - 10.0f;
                 }
                 if (mountCfg) AsObject(e)->Position[2] += mountCfg->offsetZ;
                 *(DWORD *)&AsObject(e)->Angle[0] = *(DWORD*)(v8 + 28);   // angleX
                 *(DWORD *)&AsObject(e)->Angle[1] = *(DWORD*)(v8 + 32);   // angleY
                 *(DWORD *)&AsObject(e)->Angle[2] = *(DWORD*)(v8 + 36);   // angleZ
                 BYTE v14 = AsObject(v8)->CurrentAction;              // owner CurrentAction
-                const bool fly = (v11 == 267 && (v12 == 8 || v12 == 10));
+                const bool fly = (v11 == 267 && gMapManager.Current().mountFlies); // Jean 2026-12-31: fly so mapa ceu, senao idle/move/atk/cast de chao
                 if ((v14 >= 13 && v14 <= 33) || v14 == 76 || v14 == 77) {
                     if (mountCfg) SetAction(AsObject(e), fly ? mountCfg->moveFly : mountCfg->move);
                     else if (fly) SetAction(AsObject(e), 3);

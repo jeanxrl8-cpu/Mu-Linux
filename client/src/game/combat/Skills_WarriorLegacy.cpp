@@ -149,7 +149,7 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA: 
             SetAction(AsObject(o), 66);
         } else if (skillType == 49) {
             if (gMapManager.Current().mountFlies) {
-                SetAction(AsObject(o), 65);
+                SetAction(AsObject(o), 65); // Jean 2026-12-31: voo so mapa ceu
             } else {
                 SetAction(AsObject(o), 64);
             }

@@ -1679,6 +1679,21 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
         // desbordar los globals host, que no son contiguos.
         RepairEnable_0 = 0;
         *(BYTE*)&RepairEnable = 0;         // RepairEnable
+        // Jean 2026-12-31: o warp limpa o pool de bugs (ClearCharacters/
+        // OpenWorld) e o helper nao muda, entao montura/pet do heroi sumia
+        // apos teleport (dragao invisivel em Tarkan e na volta a Lorencia).
+        // Recriar o bug do heroi, mesmo par DeleteBug+CreateBug do equip.
+        {
+            extern void __cdecl DeleteBug(intptr_t);
+            extern void __cdecl CreateBug(int, void*, void*, int);
+            DeleteBug((intptr_t)hero);
+            const short ht = AsCharacter(hero)->Helper.Type;
+            int bugType = 0;
+            if (ht == 816) bugType = 816;        // Guardian Angel
+            else if (ht == 818) bugType = 195;   // Uniria/Dark Horse/Fenrir
+            else if (ht == 819) bugType = 267;   // Dinorant/Ice Dragon
+            if (bugType) CreateBug(bugType, (void*)(hero + 16), (void*)hero, 0);
+        }
     } else {
         // El server usa gate=0 para el teleport de skill. IDA
         // completa ese efecto visual y limpia Teleport acá.

@@ -358,7 +358,7 @@ void PacketHandler_0x19(BYTE* pkt)
     case 0x31:  // 49 Fire Breath
     {
         SetAction(AsObject(caster),
-                     (gMapManager.Current().mountFlies) ? 65 : 64);
+                     (gMapManager.Current().mountFlies) ? 65 : 64); // Jean 2026-12-31: voo so mapa ceu
         goto common_tail;
     }
 

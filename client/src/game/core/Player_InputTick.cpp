@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "ui/SkinWindow.h"
 #include "ui/EmojiPicker.h"
+#include "ui/BuffBar.h"
 #include "ui/EmoteMenu.h"
 #include "game/entity/EntityName.h"
 #include "platform/ISocket.h"
@@ -105,6 +106,8 @@ static void MouseOnWindow_Update(void)
 
     // Selector de emojis del chat (su grilla se abre sobre el mundo).
     if (EmojiPicker::Contains(mx, my)) { MouseOnWindow = 1; return; }
+    // Mu Bronx: iconos del panel/misiones (arriba a la izquierda).
+    if (gBuffBar.ContainsPanelIcons(mx, my)) { MouseOnWindow = 1; return; }
     if (EmoteMenu::Contains(mx, my)) { MouseOnWindow = 1; return; }
     // DESVIACION 0.97.51: la ventana de skins flota sobre el mundo.
     if (SkinWindow::Contains(mx, my)) { MouseOnWindow = 1; return; }

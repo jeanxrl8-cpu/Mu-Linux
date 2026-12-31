@@ -7,7 +7,9 @@
 #include "platform/ITimer.h"
 #include "assets/text/ClientText.h"
 #include "app/core/Window.h"
+#include "app/core/Font.h"
 #include "ui/PanelAnchor.h"
+#include <SDL3/SDL.h>
 #include <cstring>
 
 CBuffBar gBuffBar;
@@ -45,6 +47,57 @@ ClientTextId BonusText(int effect)
         case 4: return ClientTextId::BuffDamageReduction;
         case 8: return ClientTextId::BuffMaxLife;
         default: return ClientTextId::Count;
+    }
+}
+
+// Mu Bronx: iconos clicables del panel/site y de misiones, arriba a la
+// izquierda. Abren el panel en el navegador del sistema (red Radmin).
+constexpr int PanelIconW = 46, PanelIconH = 40, PanelIconGap = 4, PanelIconY = 6;
+constexpr const char* kPanelUrl = "http://26.164.243.32:8091/";
+constexpr const char* kMissionsUrl = "http://26.164.243.32:8091/#sec-missoes";
+
+int PanelIconsX()
+{
+    return gWindow.PanelOrigin(Ui::WindowLeft) + 6;
+}
+
+bool InsidePanelIcon(int x, int y, int iconX)
+{
+    return x >= iconX && x < iconX + PanelIconW &&
+           y >= PanelIconY && y < PanelIconY + PanelIconH;
+}
+
+void PanelIconLabel(int x, int y, int width, const char* text)
+{
+    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+    SIZE size = {};
+    gFont.MeasureText(gFont.GetTextDC(), text, Platform::TextLength(text), &size);
+    const int cy = y - ((480 * size.cy / (int)gWindow.GetHeight()) >> 1);
+    RenderText(x, cy, const_cast<char*>(text),
+               width * (int)gWindow.GetWidth() / 640, 1, nullptr);
+}
+
+void DrawPanelIcon(int x, const char* glyph, const char* label, const char* url)
+{
+    const bool over = InsidePanelIcon((int)MouseX, (int)MouseY, x);
+    EnableAlphaTest(true);
+    Gfx::Color4f(0.0f, 0.0f, 0.0f, 0.78f);
+    GL_DrawRect((float)x, (float)PanelIconY, (float)PanelIconW, (float)PanelIconH);
+    Gfx::Color4f(over ? 1.0f : 0.8f, over ? 0.8f : 0.6f, 0.4f, 0.95f);
+    GL_DrawRect((float)x, (float)PanelIconY, (float)PanelIconW, 1.0f);
+    GL_DrawRect((float)x, (float)(PanelIconY + PanelIconH - 1), (float)PanelIconW, 1.0f);
+    GL_DrawRect((float)x, (float)PanelIconY, 1.0f, (float)PanelIconH);
+    GL_DrawRect((float)(x + PanelIconW - 1), (float)PanelIconY, 1.0f, (float)PanelIconH);
+    Gfx::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    PanelIconLabel(x, PanelIconY + 13, PanelIconW, glyph);
+    PanelIconLabel(x, PanelIconY + PanelIconH - 8, PanelIconW, label);
+    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+    if (over && MouseLButton && MouseLButtonPush) {
+        SDL_OpenURL(url);
+        MouseLButtonPush = 0;
+        MouseUpdateTime = 0;
+        MouseUpdateTimeMax = 6;
+        PlayBuffer(25, 0, 0);
     }
 }
 }
@@ -100,9 +153,25 @@ unsigned long CBuffBar::Remaining(const Buff& buff) const
     return elapsed < buff.seconds ? buff.seconds - elapsed : 0;
 }
 
+bool CBuffBar::ContainsPanelIcons(int x, int y) const
+{
+    if (SceneFlag != 5) return false;
+    const int baseX = PanelIconsX();
+    return InsidePanelIcon(x, y, baseX) ||
+           InsidePanelIcon(x, y, baseX + PanelIconW + PanelIconGap);
+}
+
 void CBuffBar::Render()
 {
-    if (SceneFlag != 5 || m_Count == 0) return;
+    if (SceneFlag != 5) return;
+    // Mu Bronx: iconos del panel y de misiones, siempre visibles en el juego.
+    {
+        const int baseX = PanelIconsX();
+        DrawPanelIcon(baseX, u8"\U0001F6D2", "Painel", kPanelUrl);
+        DrawPanelIcon(baseX + PanelIconW + PanelIconGap, u8"\U0001F3AF",
+                      "Miss\xC3\xB5" "es", kMissionsUrl);
+    }
+    if (m_Count == 0) return;
     int visible = 0;
     for (int i = 0; i < m_Count; ++i)
         if (!m_Buffs[i].seconds || Remaining(m_Buffs[i])) ++visible;
